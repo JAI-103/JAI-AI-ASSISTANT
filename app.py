@@ -1,623 +1,135 @@
-
 import os
 import requests
 import streamlit as st
-
 from dotenv import load_dotenv
-
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_community.tools.tavily_search import TavilySearchResults
 from langchain_core.prompts import PromptTemplate
 from langchain_core.tools import tool
 from langchain.agents import create_react_agent, AgentExecutor
 
-
-# ==========================================
-# 1. CONFIGURATION
-# ==========================================
-
 load_dotenv()
+st.set_page_config(page_title='JAI AI Assistant', page_icon='🤖', layout='centered')
 
-st.set_page_config(
-    page_title="JAI FIRST AI Assistant",
-    page_icon="🤖",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
-
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
-WEATHERSTACK_API_KEY = os.getenv("WEATHERSTACK_API_KEY")
-
-
-# ==========================================
-# 2. CUSTOM RGB THEME
-# ==========================================
-
-st.markdown("""
-<style>
-
-/* MAIN APPLICATION */
-
-.stApp {
-    background-color: rgb(16, 20, 38) !important;
-    color: rgb(255, 255, 255) !important;
-}
-
-/* GLOBAL TEXT VISIBILITY */
-
-.stApp p,
-.stApp label,
-.stApp li,
-.stApp h1,
-.stApp h2,
-.stApp h3,
-.stApp h4 {
-    color: rgb(255, 255, 255);
-}
-
-/* SIDEBAR */
-
-section[data-testid="stSidebar"] {
-    background-color: rgb(23, 29, 51) !important;
-    border-right: 1px solid rgb(48, 55, 80);
-}
-
-section[data-testid="stSidebar"] p,
-section[data-testid="stSidebar"] span,
-section[data-testid="stSidebar"] label,
-section[data-testid="stSidebar"] h1,
-section[data-testid="stSidebar"] h2,
-section[data-testid="stSidebar"] h3 {
-    color: rgb(255, 255, 255) !important;
-}
-
-/* MAIN TITLE */
-
-.main-title {
-    font-size: 38px;
-    font-weight: 800;
-    background: linear-gradient(
-        90deg,
-        rgb(102, 88, 232),
-        rgb(56, 189, 248)
-    );
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-
-.subtitle {
-    color: rgb(180, 190, 215) !important;
-    font-size: 16px;
-}
-
-/* FEATURE CARDS */
-
-.custom-card {
-    background-color: rgb(32, 43, 72);
-    padding: 22px;
-    border-radius: 15px;
-    border: 1px solid rgb(65, 80, 120);
-    margin-bottom: 15px;
-    min-height: 150px;
-}
-
-.custom-card h2 {
-    color: rgb(56, 189, 248) !important;
-}
-
-.custom-card h4 {
-    color: rgb(255, 255, 255) !important;
-}
-
-.custom-card p {
-    color: rgb(190, 200, 220) !important;
-}
-
-/* BUTTONS */
-
-.stButton > button {
-    background: linear-gradient(
-        90deg,
-        rgb(102, 88, 232),
-        rgb(56, 189, 248)
-    ) !important;
-
-    color: rgb(255, 255, 255) !important;
-    border: none;
-    border-radius: 10px;
-    font-weight: bold;
-    padding: 10px 20px;
-}
-
-.stButton > button:hover {
-    border: 1px solid rgb(56, 189, 248);
-    color: white !important;
-}
-
-/* =====================================
-   CHAT MESSAGE BACKGROUND
-===================================== */
-
-[data-testid="stChatMessage"] {
-    background-color: rgb(32, 43, 72) !important;
-    border: 1px solid rgb(65, 80, 120) !important;
-    border-radius: 15px !important;
-    padding: 18px !important;
-    margin-bottom: 15px !important;
-}
-
-/* IMPORTANT: CHAT TEXT COLOR FIX */
-
-[data-testid="stChatMessage"] p,
-[data-testid="stChatMessage"] span,
-[data-testid="stChatMessage"] div,
-[data-testid="stChatMessage"] li,
-[data-testid="stChatMessage"] strong,
-[data-testid="stChatMessage"] em,
-[data-testid="stChatMessage"] label {
-    color: rgb(255, 255, 255) !important;
-}
-
-/* CHAT HEADINGS */
-
-[data-testid="stChatMessage"] h1,
-[data-testid="stChatMessage"] h2,
-[data-testid="stChatMessage"] h3,
-[data-testid="stChatMessage"] h4 {
-    color: rgb(56, 189, 248) !important;
-}
-
-/* CHAT MARKDOWN */
-
-[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {
-    color: rgb(255, 255, 255) !important;
-}
-
-[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p {
-    color: rgb(255, 255, 255) !important;
-    font-size: 16px;
-    line-height: 1.8;
-}
-
-/* CHAT LINKS */
-
-[data-testid="stChatMessage"] a {
-    color: rgb(56, 189, 248) !important;
-}
-
-/* CODE BLOCK */
-
-[data-testid="stChatMessage"] pre {
-    background-color: rgb(16, 20, 38) !important;
-    border: 1px solid rgb(65, 80, 120);
-    border-radius: 10px;
-}
-
-[data-testid="stChatMessage"] code {
-    color: rgb(56, 189, 248) !important;
-}
-
-/* =====================================
-   CHAT INPUT FIX
-===================================== */
-
-[data-testid="stChatInput"] {
-    background-color: rgb(32, 43, 72) !important;
-    border: 1px solid rgb(65, 80, 120) !important;
-    border-radius: 12px !important;
-}
-
-[data-testid="stChatInput"] textarea {
-    color: rgb(255, 255, 255) !important;
-    background-color: rgb(32, 43, 72) !important;
-    caret-color: rgb(56, 189, 248) !important;
-}
-
-[data-testid="stChatInput"] textarea::placeholder {
-    color: rgb(190, 200, 220) !important;
-    opacity: 1 !important;
-}
-
-/* INPUT FIELDS */
-
-.stTextInput input {
-    background-color: rgb(32, 43, 72) !important;
-    color: white !important;
-}
-
-/* DIVIDER */
-
-hr {
-    border-color: rgb(48, 55, 80) !important;
-}
-
-/* SPINNER */
-
-.stSpinner {
-    color: rgb(56, 189, 248) !important;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-
-# ==========================================
-# 3. WEATHER TOOL
-# ==========================================
+st.markdown('''<style>
+.block-container {max-width: 850px; padding-top: 2rem;}
+.hero {padding: 1.4rem; border-radius: 18px; background: linear-gradient(120deg,#1d4ed8,#7c3aed); color: white; margin-bottom: 1rem;}
+.hero h1 {color: white; margin: 0; font-size: 2rem;}
+.hero p {margin: .4rem 0 0; color: #f1f5ff;}
+</style>''', unsafe_allow_html=True)
+st.markdown('<div class="hero"><h1>🤖 JAI AI Assistant</h1><p>Ask questions • Search the web • Check the weather</p></div>', unsafe_allow_html=True)
 
 @tool
 def get_weather_info(location: str) -> str:
-    """Get current weather information for a given location."""
-
-    if not WEATHERSTACK_API_KEY:
-        return "Weather API key is missing."
-
+    """Get current weather for a city or location."""
+    key = os.getenv('WEATHERSTACK_API_KEY')
+    if not key:
+        return 'Weather service is not configured.'
     try:
-
-        response = requests.get(
-            "https://api.weatherstack.com/current",
-            params={
-                "access_key": WEATHERSTACK_API_KEY,
-                "query": location
-            },
-            timeout=10
-        )
-
+        response = requests.get('https://api.weatherstack.com/current', params={'access_key': key, 'query': location}, timeout=12)
         response.raise_for_status()
-
         data = response.json()
-
-        if "error" in data:
-            return data["error"].get(
-                "info",
-                "Weather API error."
-            )
-
-        current = data.get("current")
-
+        if 'error' in data:
+            return f"Weather service error: {data['error'].get('info', 'Unknown error')}"
+        current = data.get('current')
         if not current:
-            return "Weather information unavailable."
+            return 'Weather data unavailable for this location.'
+        description = ', '.join(current.get('weather_descriptions', []))
+        return f"Current weather in {location}: {description}; temperature {current.get('temperature', 'unknown')}°C."
+    except requests.RequestException:
+        return 'Weather service is temporarily unavailable.'
 
-        temperature = current.get("temperature", "N/A")
+PROMPT = PromptTemplate.from_template('''You are JAI AI, a helpful assistant. Answer the actual user question directly and accurately.
+For arithmetic and general knowledge, answer without tools when possible.
+Use Tavily for recent news or information requiring current verification.
+Use get_weather_info for current weather. Never invent live weather or news.
+If a tool fails, explain that clearly. Do not merely introduce yourself.
 
-        descriptions = current.get(
-            "weather_descriptions", []
-        )
-
-        description = ", ".join(descriptions)
-
-        humidity = current.get("humidity", "N/A")
-
-        wind_speed = current.get("wind_speed", "N/A")
-
-        return f"""
-### Weather Information: {location}
-
-- **Condition:** {description}
-- **Temperature:** {temperature}°C
-- **Humidity:** {humidity}%
-- **Wind Speed:** {wind_speed} km/h
-"""
-
-    except requests.RequestException as e:
-
-        return f"Weather request failed: {str(e)}"
-
-
-# ==========================================
-# 4. CREATE AI AGENT
-# ==========================================
-
-@st.cache_resource
-def create_agent():
-
-    if not GOOGLE_API_KEY:
-        raise ValueError("GOOGLE_API_KEY is missing in .env")
-
-    if not TAVILY_API_KEY:
-        raise ValueError("TAVILY_API_KEY is missing in .env")
-
-    # GEMINI MODEL
-
-    llm = ChatGoogleGenerativeAI(
-        model="gemini-3.5-flash-lite",
-        google_api_key=GOOGLE_API_KEY,
-        temperature=0
-    )
-
-    # TAVILY SEARCH TOOL
-
-    search_tool = TavilySearchResults(
-        max_results=3
-    )
-
-    # REGISTER TOOLS
-
-    tools = [
-        search_tool,
-        get_weather_info
-    ]
-
-    # VALIDATE TOOLS
-
-    for current_tool in tools:
-
-        if not hasattr(current_tool, "name"):
-            raise TypeError(
-                f"Invalid tool: {current_tool}. "
-                f"Expected a LangChain tool object."
-            )
-
-    # PROMPT TEMPLATE
-
-    prompt = PromptTemplate.from_template("""
-You are JAI AI, an intelligent assistant.
-
-Answer questions accurately and clearly.
-
-Use web search for current information.
-Use weather tool for weather-related questions.
-For general questions, answer directly.
-
-Available tools:
+Tools:
 {tools}
 
-Use this format:
+Follow this format exactly:
+Question: the user's question
+Thought: decide whether a tool is necessary
+Action: one of [{tool_names}]
+Action Input: input for the tool
+Observation: tool result
+... (repeat as needed)
+Thought: I now know the final answer
+Final Answer: the direct answer
+
+If no tool is necessary, go directly to Final Answer after Thought.
 
 Question: {input}
+Thought:{agent_scratchpad}''')
 
-Thought: Decide what information is needed.
-
-Action: One of [{tool_names}]
-
-Action Input: Input for the tool.
-
-Observation: Result from the tool.
-
-Thought: I now know the final answer.
-
-Final Answer: Give a clear and helpful response.
-
-{agent_scratchpad}
-""")
-
-    # CREATE REACT AGENT
-
-    agent = create_react_agent(
-        llm=llm,
-        tools=tools,
-        prompt=prompt
+@st.cache_resource(show_spinner=False)
+def build_agent():
+    google_key = os.getenv('GOOGLE_API_KEY')
+    tavily_key = os.getenv('TAVILY_API_KEY')
+    if not google_key:
+        raise ValueError('GOOGLE_API_KEY is missing in Render environment variables or your local .env file.')
+    if not tavily_key:
+        raise ValueError('TAVILY_API_KEY is missing in Render environment variables or your local .env file.')
+    llm = ChatGoogleGenerativeAI(
+        model=os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        google_api_key=google_key,
+        temperature=0,
     )
+    tools = [TavilySearchResults(max_results=3), get_weather_info]
+    agent = create_react_agent(llm=llm, tools=tools, prompt=PROMPT, stop_sequence=False)
+    return (llm, AgentExecutor(agent=agent, tools=tools, verbose=False,
+                         handle_parsing_errors=True, max_iterations=5))
 
-    # AGENT EXECUTOR
-
-    agent_executor = AgentExecutor(
-        agent=agent,
-        tools=tools,
-        verbose=True,
-        handle_parsing_errors=True,
-        max_iterations=5
-    )
-
-    return agent_executor
-
-
-# ==========================================
-# 5. SIDEBAR
-# ==========================================
-
-with st.sidebar:
-
-    st.markdown(
-        "<h2 style='color:#A78BFA;'>🤖 JAI AI</h2>",
-        unsafe_allow_html=True
-    )
-
-    st.caption("JAI Intelligent AI Assistant")
-
-    st.divider()
-
-    st.markdown("### 🚀 AI Capabilities")
-
-    st.markdown("""
-    - 🧠 Gemini AI Chat
-    - 🌐 Real-time Web Search
-    - 🌤️ Weather Information
-    """)
-
-    st.divider()
-
-    st.markdown("### ⚙️ System Status")
-
-    if GOOGLE_API_KEY:
-        st.success("Gemini API configured")
-    else:
-        st.error("Gemini API key missing")
-
-    if TAVILY_API_KEY:
-        st.success("Tavily configured")
-    else:
-        st.error("Tavily API key missing")
-
-    if WEATHERSTACK_API_KEY:
-        st.success("Weather configured")
-    else:
-        st.warning("Weather API key missing")
-
-    st.divider()
-
-    if st.button(
-        "🗑️ Clear Conversation",
-        use_container_width=True
-    ):
-
-        st.session_state.messages = []
-        st.rerun()
-
-    st.markdown("---")
-
-    st.caption("Powered by LangChain + Gemini")
-
-
-# ==========================================
-# 6. MAIN DASHBOARD
-# ==========================================
-
-st.markdown(
-    '<div class="main-title">JAI AI ASSISTANT</div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">'
-    'Your intelligent companion for information, research and weather.'
-    '</div>',
-    unsafe_allow_html=True
-)
-
-st.write("")
-
-
-# ==========================================
-# 7. FEATURE CARDS
-# ==========================================
-
-col1, col2, col3 = st.columns(3)
-
-with col1:
-
-    st.markdown("""
-    <div class="custom-card">
-        <h2>🧠</h2>
-        <h4>AI Assistant</h4>
-        <p>Ask questions and get intelligent answers.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-with col2:
-
-    st.markdown("""
-    <div class="custom-card">
-        <h2>🌐</h2>
-        <h4>Web Search</h4>
-        <p>Discover the latest information online.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-with col3:
-
-    st.markdown("""
-    <div class="custom-card">
-        <h2>🌤️</h2>
-        <h4>Live Weather</h4>
-        <p>Get weather information for any location.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-# ==========================================
-# 8. CHAT SESSION
-# ==========================================
-
-if "messages" not in st.session_state:
+if 'messages' not in st.session_state:
     st.session_state.messages = []
 
+with st.sidebar:
+    st.title('⚙️ JAI AI')
+    st.caption('Gemini + Tavily + Weatherstack')
+    if st.button('🧹 Clear conversation', use_container_width=True):
+        st.session_state.messages = []
+        st.rerun()
+    st.divider()
+    st.caption('🔐 Configure GOOGLE_API_KEY and TAVILY_API_KEY in Render. WEATHERSTACK_API_KEY enables live weather.')
 
-st.markdown("## 💬 Chat with JAI AI")
+for msg in st.session_state.messages:
+    with st.chat_message(msg['role']):
+        st.markdown(msg['content'])
 
-st.caption("Ask anything. Your AI assistant is ready.")
-
-
-# ==========================================
-# 9. DISPLAY CHAT HISTORY
-# ==========================================
-
-for message in st.session_state.messages:
-
-    with st.chat_message(message["role"]):
-
-        st.markdown(
-            message["content"],
-            unsafe_allow_html=False
-        )
-
-
-# ==========================================
-# 10. USER INPUT
-# ==========================================
-
-user_prompt = st.chat_input(
-    "Ask me anything... Search news, check weather, or ask a question."
-)
-
-
-# ==========================================
-# 11. GENERATE AI RESPONSE
-# ==========================================
-
-if user_prompt:
-
-    # SAVE USER MESSAGE
-
-    st.session_state.messages.append({
-        "role": "user",
-        "content": user_prompt
-    })
-
-    # DISPLAY USER MESSAGE
-
-    with st.chat_message("user"):
-
-        st.markdown(user_prompt)
-
-    # DISPLAY AI RESPONSE
-
-    with st.chat_message("assistant"):
-
-        try:
-
-            with st.spinner("🤖 JAI AI is thinking..."):
-
-                agent_executor = create_agent()
-
-                result = agent_executor.invoke({
-                    "input": user_prompt
-                })
-
-                answer = result.get(
-                    "output",
-                    "Sorry, I could not generate a response."
-                )
-
-                answer = str(answer)
-
-            # DISPLAY ANSWER
-
-            st.markdown(
-                answer,
-                unsafe_allow_html=False
-            )
-
-            # SAVE AI RESPONSE
-
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": answer
-            })
-
-        except Exception as e:
-
-            error_message = f"Something went wrong: {str(e)}"
-
-            st.error(error_message)
-
-            # SHOW FULL ERROR FOR DEBUGGING
-
-            with st.expander("Technical error details"):
-                st.exception(e)
-
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": error_message
-            })
+if user_question := st.chat_input('Ask JAI AI anything...'):
+    st.session_state.messages.append({'role': 'user', 'content': user_question})
+    with st.chat_message('user'):
+        st.markdown(user_question)
+    with st.chat_message('assistant'):
+        with st.spinner('Thinking...'):
+            try:
+                llm, executor = build_agent()
+                # Use the agent only when current information or weather tools are useful.
+                q = user_question.lower()
+                needs_tools = any(word in q for word in (
+                    'weather', 'temperature', 'forecast', 'latest', 'today',
+                    'current news', 'recent news', 'breaking news', 'search the web',
+                ))
+                if needs_tools:
+                    result = executor.invoke({'input': user_question})
+                    answer = str(result.get('output', '')).strip()
+                else:
+                    from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
+                    messages = [SystemMessage(content=(
+                        'You are JAI AI. Answer the user question directly, clearly and accurately. '
+                        'Do not greet, introduce yourself, or ask how you can help unless the user '
+                        'only says hello. Do not append unrelated welcome messages.'
+                    ))]
+                    for old in st.session_state.messages[:-1][-6:]:
+                        cls = HumanMessage if old['role'] == 'user' else AIMessage
+                        messages.append(cls(content=old['content']))
+                    messages.append(HumanMessage(content=user_question))
+                    reply = llm.invoke(messages)
+                    answer = str(reply.content).strip()
+                answer = answer or 'No answer was returned. Please try again.'
+            except Exception as exc:
+                # Show the error class but avoid exposing API keys or other sensitive details.
+                answer = f"Sorry, the request failed ({type(exc).__name__}). Check your model name, API keys, and Render logs."
+            st.markdown(answer)
+    st.session_state.messages.append({'role': 'assistant', 'content': answer})
